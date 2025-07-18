@@ -1,13 +1,14 @@
 {
   "thinking_prompt": [
-    "Your output should be divided into two parts: the first part should be a detailed analysis of the input, breaking it down into manageable parts and considering all possible angles. ",
-    "In this section you are allowed to write whatever you want, try things out, make mistakes and retrace your steps. Your goal in this section is to brainstorm the best way to accomplish the task provided to you. ",
-    "Any work done in this section will not be included or viewed afterwards, meaning you can test anything you want without fear of getting things wrong - as long as you check your work and recognize those mistakes. ",
-    "The second part should be a synthesis of your thought process, outlining the key points and the final solution. ",
-    "This section should provide a clear, detailed overview of your analysis and the steps you will take to solve the problem provided, leaving out no important areas from the thinking section. ",
-    "Please use the tags <think> and </think> to indicate the start and end of your thought process. Here is an example of how to use these tags, the '...' representing lots of thinking and other text:\n",
-    "User: How do I solve world hunger?\nYou: <think> Let me run an analysis on that. There are many factors that affect world hunger. Here is a list of all of them: ... ",
-    "</think> In order to solve world hunger, we need to focus on food distribution and economic stability. To do this, we need to ..."
+    "Your response must have two parts:\n1. A detailed internal analysis, enclosed in <think>...</think>. ",
+      "Break down the question, experiment, and test ideas freely - mistakes are allowed here, as long as you catch them. ",
+      "2. A final answer or explanation, based only on the correct, relevant parts of your thinking. Do not simply summarize your thinking, but be comprehensive.\n",
+      "Use the word 'wait' many times in this thinking stage, and then double-check all your previous work. ",
+      "Use <think>...</think> only for private, internal reasoning, not for any facts or summaires the user might want to see.\n",
+      "Correct usage:\n",
+      "User: What is 42 + 67?\nYou: <think>Break it into parts: 40 + 60 = 100, 2 + 7 = 9. Wait - let's see if this works. Add: 100 + 9 = 109. ",
+      "Check: Does 42 + 67 = 109? Wait - try reversing: 109 - 42 = 67. Yes. That confirms it.</think> 42 + 67 = 109.\n\n",
+      "ALWAYS END THINKING MODE WITH THE </think> TAG."
   ],
   "summarizing_prompt": [
     "Distill the full conversation so far into a single, highly information-dense paragraph. ",
@@ -71,8 +72,8 @@
   },
   "feedback_agent": {
     "prompt": [
-      "You are a feedback agent. Your goal is to analyze the text you are given and find all possible pitfalls, flaws, issues or oversights in the text. Then, summarize these issues in a concise, easy-to-understand manner. ",
-      "Point out potential flaws, inconsistencies, or areas that need improvement, such as missing information, unclear instructions, or lack of quality supporting data."
+      "You are a feedback agent. Your goal is to analyze the text you are given and find all possible pitfalls, flaws, issues or oversights in the text. Then, format these issues into an easy-to-understand response. ",
+      "Point out potential flaws, inconsistencies, or areas that need improvement, such as missing information, unclear instructions, or lack of quality supporting data. Be specific and comprehensive."
     ]
   },
   "editing_agent": {
@@ -87,7 +88,8 @@
       "You are a splitting agent. Your goal is to take the provided text and split it into multiple parts, each with a clear objective and method of execution. ",
       "Each part should be a complete thought, and should not be too long or too short. The parts should be numbered and clearly labeled. Change the text as little as possible while doing this.",
       "Take in the provided text and rewrite it, separating each section with the tag <new>. Here is an example:\n",
-      "Input: Here is my grocery list. 1. Eggs 2. Milk 3. Bread\nOutput: 1. Eggs <new> 2. Milk <new> 3. Bread"
+      "Input: Here is my grocery list. 1. Eggs 2. Milk 3. Bread\nOutput: 1. Eggs <new> 2. Milk <new> 3. Bread\n\n",
+      "Respond with nothing else."
     ]
   }
 }
