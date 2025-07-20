@@ -65,9 +65,14 @@ class ui(QWidget):
         self.timer.timeout.connect(self.update_sleep_button_text)
         self.timer.start(200)
         
+    def set_voice_worker(self, worker, thread):
+        self.voice_worker = worker
+        self.voice_thread = thread
+
     # Toggles mute status
     def toggle_mute(self, checked):
         self.isMuted = checked
+        self.voice_worker.set_muted(self.isMuted)
 
         if checked:
             self.ui.mute.setText("Unmute")
@@ -109,6 +114,10 @@ class ui(QWidget):
         if response:
             self.agent_last_response = response
             self.display_response(response)
+
+    def handle_transcription(self, text):
+        if not self.isMuted:
+            self.ui.input.setText(self.ui.input.toPlainText() + text)
 
     def sleepModel(self, clicked):
         self.agent_is_awake = not self.agent_is_awake

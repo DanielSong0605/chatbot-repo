@@ -443,12 +443,50 @@ class ChatResponseWorker(QObject):
         self.finished.emit(agent_response, is_awake)
 
 
+class VoiceInputWorker(QObject):
+    transcriptionReady = Signal(str)
+
+    def __init__(self, mic_index):
+        super().__init__()
+
+        self.mic_index = mic_index
+        self._running = True
+        self._is_muted = True
+
+    @Slot()
+    def get_voice_input(self):
+        while self._running:
+            if not self._is_muted:
+                output = listen_with_specific_microphone(self.mic_index)
+                self.transcriptionReady.emit(output)
+            time.sleep(0.1)
+
+    @Slot(bool)
+    def set_muted(self, muted):
+        self._is_muted = muted
+
+    def stop(self):
+        self._running = False
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = ui()
     backend = ChatBackend()
 
+    voice_thread = QThread()
+    voice_worker = VoiceInputWorker(1)
+    voice_worker.moveToThread(voice_thread)
+
     window.user_asked.connect(backend.process_input)
     backend.response_ready.connect(window.receive_model_response)
+
+    voice_thread.started.connect(voice_worker.get_voice_input)
+    voice_worker.transcriptionReady.connect(window.handle_transcription)
+
+    window.set_voice_worker(voice_worker, voice_thread)
+
+    voice_thread.start()
+
     window.show()
     sys.exit(app.exec())
