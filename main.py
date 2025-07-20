@@ -13,7 +13,7 @@ from datetime import datetime
 from langchain.globals import set_verbose
 from dotenv import load_dotenv
 from UI.ui import ui
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, Signal, Slot, QObject, QThread
 from PySide6.QtWidgets import QApplication
 import sys
 
@@ -406,17 +406,42 @@ def main():
 
 
 class ChatBackend(QObject):
-    responseReady = Signal(str, bool)
+    response_ready = Signal(str, bool)
 
     @Slot(str, str, bool, str)
     def process_input(self, user_prompt, last_response, is_awake, instance_id):
-        is_invoked, agent_response, is_awake = talk_to_agent(user_prompt, last_response, is_awake, instance_id=instance_id)
-        
+        self.thread = QThread()
+        self.worker = AgentWorker(user_prompt, last_response, is_awake, instance_id)
+        self.worker.moveToThread(self.thread)
+
+        self.thread.started.connect(self.worker.generate_model_response)
+        self.worker.finished.connect(self.response_ready.emit)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.finished.connect(self.worker.deleteLater)
+        self.thread.finished.connect(self.thread.deleteLater)
+
+        self.thread.start()
+
+
+class AgentWorker(QObject):
+    finished = Signal(str, bool)
+
+    def __init__(self, user_prompt, last_response="", is_awake=True, instance_id=None):
+        super().__init__()
+        self.user_prompt = user_prompt
+        self.last_response = last_response
+        self.is_awake = is_awake
+        self.instance_id = instance_id
+
+    @Slot()
+    def generate_model_response(self):
+        time.sleep(5)
+        is_invoked, agent_response, is_awake = talk_to_agent(self.user_prompt, self.last_response, self.is_awake, self.instance_id)
+
         if not is_awake and not agent_response:
             agent_response = None
-            print("HEY")
 
-        self.responseReady.emit(agent_response, is_awake)
+        self.finished.emit(agent_response, is_awake)
 
 
 if __name__ == "__main__":
@@ -425,6 +450,6 @@ if __name__ == "__main__":
     backend = ChatBackend()
 
     window.user_asked.connect(backend.process_input)
-    backend.responseReady.connect(window.receive_model_response)
+    backend.response_ready.connect(window.receive_model_response)
     window.show()
     sys.exit(app.exec())

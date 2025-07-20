@@ -51,6 +51,7 @@ class ui(QWidget):
 
         self.agent_last_response = ""
         self.agent_is_awake = True
+        self.agent_in_use = False
         self.instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
 
         # Connect signals to functions
@@ -87,24 +88,27 @@ class ui(QWidget):
         # Appends whatever is in the input box to ui's textInput
         textBoxText = self.ui.input.toPlainText()
         self.textInput += f"User: {textBoxText}\n"
-        print(self.agent_is_awake)
-        self.user_asked.emit(textBoxText, self.agent_last_response, self.agent_is_awake, self.instance_id)
+
+        if not self.agent_in_use:
+            self.agent_in_use = True
+            self.user_asked.emit(textBoxText, self.agent_last_response, self.agent_is_awake, self.instance_id)
         
         # Clears the input box
         self.ui.input.clear()
 
-    def textOutputer(self, textInput):
+    def display_response(self, textInput):
         self.ui.output.setText(textInput)
         print(textInput)
-        #prints the textInput to the output box
 
     @Slot(str)
-    def receive_model_response(self, response, is_awake):            
+    def receive_model_response(self, response, is_awake):
+        self.agent_in_use = False
+
         self.agent_is_awake = is_awake
 
         if response:
             self.agent_last_response = response
-            self.textOutputer(response)
+            self.display_response(response)
 
     def sleepModel(self, clicked):
         self.agent_is_awake = not self.agent_is_awake
@@ -116,10 +120,7 @@ class ui(QWidget):
             self.ui.sleepMode.setText("Sleep")
         else:
             self.ui.sleepMode.setText("Wake")
-    
-#lowkey so like the variables are here we just have to integrate it into main 
-# then we can like write code to stop the listing or muting mic and deafening the sound and shii
-#type shiii gurticus
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
