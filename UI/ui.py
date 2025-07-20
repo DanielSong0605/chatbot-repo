@@ -30,11 +30,14 @@ from PySide6.QtWidgets import (
 #     pyside2-uic form.ui -o ui_form.py
 from .ui_form import Ui_ui
 
+import random
+from datetime import datetime
+
 
 class ui(QWidget):
-    user_asked = Signal(str)
+    user_asked = Signal(str, str, bool, str)
 
-    # Sets up UI
+    # Sets up the UI
     def __init__(self):
         super().__init__()
         self.ui = Ui_ui()
@@ -45,10 +48,10 @@ class ui(QWidget):
         self.isDeafened = False
         self.textInput = ""
         self.output = ""
-        self.sleep = False
 
         self.agent_last_response = ""
         self.agent_is_awake = True
+        self.instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
 
         # Connect signals to functions
         self.ui.mute.toggled.connect(self.toggle_mute)
@@ -64,7 +67,7 @@ class ui(QWidget):
     # Toggles mute status
     def toggle_mute(self, checked):
         self.isMuted = checked
-        
+
         if checked:
             self.ui.mute.setText("Unmute")
         else:
@@ -81,40 +84,38 @@ class ui(QWidget):
         return self.isDeafened
 
     def getTextInput(self):
-        # Sets ui's textInput as whatever is in the input box
+        # Appends whatever is in the input box to ui's textInput
         textBoxText = self.ui.input.toPlainText()
         self.textInput += f"User: {textBoxText}\n"
-        self.user_asked.emit(textBoxText)
-
-        #calls the textOutputer function with the textInput as an arg
+        print(self.agent_is_awake)
+        self.user_asked.emit(textBoxText, self.agent_last_response, self.agent_is_awake, self.instance_id)
+        
+        # Clears the input box
         self.ui.input.clear()
-        #clears the box
 
-        # invoked, self.agent_last_response, self.agent_is_awake = talk_to_agent(textBoxText, self.agent_last_response, self.agent_is_awake)
-        # print(self.agent_last_response)
-
-
-    @Slot(str)
     def textOutputer(self, textInput):
         self.ui.output.setText(textInput)
         print(textInput)
         #prints the textInput to the output box
 
-    def sleepModel(self, clicked):
-        if  self.sleep == False:
-            self.sleep = True
-            return self.sleep
-        else:
-            self.sleep = False
-            return self.sleep
-        # is a clicky button that toggles sleep mode
+    @Slot(str)
+    def receive_model_response(self, response, is_awake):            
+        self.agent_is_awake = is_awake
 
-    #constantly checks and updates the text on the sleep button
+        if response:
+            self.agent_last_response = response
+            self.textOutputer(response)
+
+    def sleepModel(self, clicked):
+        self.agent_is_awake = not self.agent_is_awake
+        return self.agent_is_awake
+
+    # Constantly checks if agent is asleep and updates the text on the sleep button
     def update_sleep_button_text(self):
-        if self.sleep:
-            self.ui.sleepMode.setText("Wake")
-        else:
+        if self.agent_is_awake:
             self.ui.sleepMode.setText("Sleep")
+        else:
+            self.ui.sleepMode.setText("Wake")
     
 #lowkey so like the variables are here we just have to integrate it into main 
 # then we can like write code to stop the listing or muting mic and deafening the sound and shii

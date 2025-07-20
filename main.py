@@ -12,7 +12,6 @@ from tools import all_tools
 from datetime import datetime
 from langchain.globals import set_verbose
 from dotenv import load_dotenv
-
 from UI.ui import ui
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtWidgets import QApplication
@@ -277,7 +276,7 @@ def main_agent_is_deactivated(agent, prompt, responses):
     responses["awake_response"] = "result: " + response.content
 
 
-def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
+def talk_to_agent(user_prompt, last_response, is_awake, instance_id="", agent_name=agent_name, verbose=0):
     is_invoked = False
 
     # Stops the speech playback if the user has interacted with program
@@ -291,8 +290,9 @@ def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
             main_agent.add_memory("system", "You are now entering sleep mode. Please respond with a small amount of technical jargon that a robot would use when going to sleep, but be concise, around 3-5 words.")
             is_invoked = True
 
-    print(f"User is {"NOT " if not is_invoked else ''}adressing the agent")
-    print(agent_name.title() + (" is awake" if is_awake else " is sleeping"))
+    if verbose > 1:
+        print(f"User is {"NOT " if not is_invoked else ''}adressing the agent")
+        print(agent_name.title() + (" is awake" if is_awake else " is sleeping"))
 
     # Main code - runs through tasks and generates new model response
     if (agent_name in user_prompt.lower() or is_invoked) and user_prompt != "":
@@ -307,7 +307,8 @@ def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
         completed_tasks[:] = [(task, False) for task, seen in completed_tasks if not seen]
 
         # Informs the user of the response status and generates a new response
-        print(agent_name.title() + " is pondering...")
+        if verbose > 0:
+            print(agent_name.title() + " is pondering...")
         agent_response = main_agent.call_model(user_prompt)
         tool_calls = agent_response.tool_calls
 
@@ -327,7 +328,8 @@ def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
         # If the response contains the reason() method, it will start a new thread to process the question
         if "{reason()}" in response_content:
             # Alerts the user and formats the response
-            print(f"{agent_name.upper()} INITIATED REASON MODE")
+            if verbose > 1:
+                print(f"{agent_name.upper()} INITIATED REASON MODE")
             response_content = response_content.replace("{reason()}", "")
             
             # Creates a new thread to respond to complex requests
@@ -338,7 +340,8 @@ def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
 
         # Prints out the agent's response, without its thinking
         response_content = response_content.split('</think>')[-1].strip()
-        print(f"{agent_name.title()}: {response_content}")
+        if verbose > 0:
+            print(f"{agent_name.title()}: {response_content}")
 
         # Wakes up the agent if the user directly adressed it - is_invoked can only be True if the agent in awake
         if not is_invoked:
@@ -394,19 +397,26 @@ def main():
 
             invoked, last_response, is_awake = talk_to_agent(user_prompt, last_response, is_awake, instance_id)
 
-            if use_voice_output and invoked and last_response:
-                stop_speech_event.clear()
-                threading.Thread(target=speak, daemon=True, args=(last_response,)).start()
+            if invoked:
+                print(f"{agent_name}: {last_response}")
+
+                if use_voice_output and last_response:
+                    stop_speech_event.clear()
+                    threading.Thread(target=speak, daemon=True, args=(last_response,)).start()
 
 
 class ChatBackend(QObject):
-    responseReady = Signal(str)
+    responseReady = Signal(str, bool)
 
-    @Slot(str)
-    def process_input(self, text):
-        reply = talk_to_agent(text, "", True)[1]
-        self.responseReady.emit(reply)
+    @Slot(str, str, bool, str)
+    def process_input(self, user_prompt, last_response, is_awake, instance_id):
+        is_invoked, agent_response, is_awake = talk_to_agent(user_prompt, last_response, is_awake, instance_id=instance_id)
         
+        if not is_awake and not agent_response:
+            agent_response = None
+            print("HEY")
+
+        self.responseReady.emit(agent_response, is_awake)
 
 
 if __name__ == "__main__":
@@ -415,6 +425,6 @@ if __name__ == "__main__":
     backend = ChatBackend()
 
     window.user_asked.connect(backend.process_input)
-    backend.responseReady.connect(window.textOutputer)
+    backend.responseReady.connect(window.receive_model_response)
     window.show()
     sys.exit(app.exec())
