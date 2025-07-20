@@ -1,6 +1,6 @@
 # This Python file uses the following encoding: utf-8
 import sys
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -28,22 +28,27 @@ from PySide6.QtWidgets import (
 # You need to run the following command to generate the ui_form.py file
 #     pyside6-uic form.ui -o ui_form.py, or
 #     pyside2-uic form.ui -o ui_form.py
-from ui_form import Ui_ui
+from .ui_form import Ui_ui
+
 
 class ui(QWidget):
+    user_asked = Signal(str)
 
-# Sets up UI and shiii
+    # Sets up UI
     def __init__(self):
         super().__init__()
         self.ui = Ui_ui()
         self.ui.setupUi(self)
 
-    #initializes variables
+        # Initializes variables
         self.isMuted = False
         self.isDeafened = False
         self.textInput = ""
         self.output = ""
         self.sleep = False
+
+        self.agent_last_response = ""
+        self.agent_is_awake = True
 
         # Connect signals to functions
         self.ui.mute.toggled.connect(self.toggle_mute)
@@ -51,23 +56,22 @@ class ui(QWidget):
         self.ui.sleepMode.clicked.connect(self.sleepModel)
         self.ui.enterButton.clicked.connect(self.getTextInput)
 
-        #connects to update_sleep_button type shii to checka nd update the text to sleeping/awake every 200ms
+        # Connects to update_sleep_button to check and update the text to sleeping/awake every 200ms
         self.timer = QTimer()
         self.timer.timeout.connect(self.update_sleep_button_text)
         self.timer.start(200)
         
-    # functions here
-    # for toggling mute
+    # Toggles mute status
     def toggle_mute(self, checked):
         self.isMuted = checked
+        
         if checked:
             self.ui.mute.setText("Unmute")
         else:
             self.ui.mute.setText("Mute")
         return self.isMuted
-    #returns the status of isMuted, can change through main i guess
 
-    # for toggling deafen
+    # Toggles deafen status
     def toggle_deafen(self, checked):
         self.isDeafened = checked
         if checked:
@@ -75,20 +79,26 @@ class ui(QWidget):
         else:
             self.ui.deafen.setText("Deafen")
         return self.isDeafened
-    #same idea as mute
 
     def getTextInput(self):
-        self.textInput = self.ui.input.toPlainText()
-        #sets textInput as whatever is in the input box
-        self.textOutputer(textInput=self.textInput)
+        # Sets ui's textInput as whatever is in the input box
+        textBoxText = self.ui.input.toPlainText()
+        self.textInput += f"User: {textBoxText}\n"
+        self.user_asked.emit(textBoxText)
+
         #calls the textOutputer function with the textInput as an arg
         self.ui.input.clear()
         #clears the box
 
+        # invoked, self.agent_last_response, self.agent_is_awake = talk_to_agent(textBoxText, self.agent_last_response, self.agent_is_awake)
+        # print(self.agent_last_response)
 
+
+    @Slot(str)
     def textOutputer(self, textInput):
         self.ui.output.setText(textInput)
-    #prints the textInput to the output box
+        print(textInput)
+        #prints the textInput to the output box
 
     def sleepModel(self, clicked):
         if  self.sleep == False:

@@ -12,6 +12,12 @@ from tools import all_tools
 from datetime import datetime
 from langchain.globals import set_verbose
 from dotenv import load_dotenv
+
+from UI.ui import ui
+from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtWidgets import QApplication
+import sys
+
 # Initialize pygame mixer for audio playback
 pygame.mixer.init()
 
@@ -35,6 +41,26 @@ with open("meta_info.json", "r") as f:
 if not os.path.exists(chat_log_file_path):
     with open(chat_log_file_path, "w") as f:
         json.dump({}, f, indent=4)
+
+# Creates an empty list to store future completed tasks
+completed_tasks = []
+
+# Loads the base model information from the meta_info.json file
+base_model_info = meta_info["base_agent"]
+agent_name = base_model_info["name"].lower()
+break_word = "quit"
+
+# Creates the initial 
+sys_prompt = ''.join(base_model_info["base_prompt"]) + '\n\n' + ''.join(base_model_info["thinking_prompt"])
+
+main_agent = ModelWrapper(sys_prompt=sys_prompt, tools_access=True, max_tokens=3000, max_messages=20, memory_buffer=4)
+
+start_message = {"role": "system", "content": "START OF AGENT INTERACTION - NO MESSAGES BEFORE THIS"}
+invoking_agent = ModelWrapper(sys_prompt=f"You are determining whether, in the most recent message, the user is most likely talking to their AI assistant or someone else. If you determine the user is talking to the AI, named {agent_name.title()}, respond with 'True'. Otherwise respond with 'False'. Remember that the user may be talking to themself or another person. Think if necessary, but your final response (True or False) should be on a new line. You have access to the most recent user-agent interactions to help you.", memory=[start_message], model="fast")
+awake_status_agent = ModelWrapper(sys_prompt=f"You are determining whether, in the most recent message, the user that is talking to their AI assistant wants to make the AI go to sleep or in any way stop the conversation. If you determine the user desires to end the session with the AI, named {agent_name.title()}, respond with 'True'. Otherwise respond with 'False'. Think as much as you want, but your final response (True or False) should be on a new line. You have access to the most recent user-agent interactions to help you.", memory=[start_message], model="fast")
+invoking_agent_memory_length = 6
+awake_agent_memory_length = 6
+
 
 # Function to speak text using gTTS
 def speak(text):
@@ -251,131 +277,74 @@ def main_agent_is_deactivated(agent, prompt, responses):
     responses["awake_response"] = "result: " + response.content
 
 
-# Main interaction loop
-def main():
-    # Creates an ID for this specific instance of using the agent, to be used for chat history storage and other identification
-    instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
+def talk_to_agent(user_prompt, last_response, is_awake, instance_id=""):
+    is_invoked = False
 
-    # Creates an empty list to store future completed tasks
-    completed_tasks = []
-
-    # Loads the base model information from the meta_info.json file
-    base_model_info = meta_info["base_agent"]
-    agent_name = base_model_info["name"].lower()
-    break_word = "quit"
-
-    # Creates the initial 
-    sys_prompt = ''.join(base_model_info["base_prompt"]) + '\n\n' + ''.join(base_model_info["thinking_prompt"])
-
-    # Allows the user to decide on the input and output methods of the agent (voice or text)
-    use_voice_input = input("Do you want to use voice input? (y/n): ").strip().lower() == "y"
-    use_voice_output = input("Do you want to use voice output? (y/n): ").strip().lower() == "y"
-
+    # Stops the speech playback if the user has interacted with program
+    stop_speech_event.set()
     
-    # Lists the available microphones if voice input is selected
-    if use_voice_input:
-        print("Available microphones:")
-        list_microphones()
-        mic_index = int(input("Enter the microphone index you want to use: "))
+    if is_awake:
+        is_invoked, is_awake = call_listening_agents(user_prompt, last_response, invoking_agent, awake_status_agent, agent_name, invoking_agent_memory_length, awake_agent_memory_length)
 
-    main_agent = ModelWrapper(sys_prompt=sys_prompt, tools_access=True, max_tokens=3000, max_messages=20, memory_buffer=4)
+        # Alerts the main agent that is is asleep to respond accordingly, if necessary
+        if not is_awake:
+            main_agent.add_memory("system", "You are now entering sleep mode. Please respond with a small amount of technical jargon that a robot would use when going to sleep, but be concise, around 3-5 words.")
+            is_invoked = True
 
-    start_message = {"role": "system", "content": "START OF AGENT INTERACTION - NO MESSAGES BEFORE THIS"}
-    invoking_agent = ModelWrapper(sys_prompt=f"You are determining whether, in the most recent message, the user is most likely talking to their AI assistant or someone else. If you determine the user is talking to the AI, named {agent_name.title()}, respond with 'True'. Otherwise respond with 'False'. Remember that the user may be talking to themself or another person. Think if necessary, but your final response (True or False) should be on a new line. You have access to the most recent user-agent interactions to help you.", memory=[start_message], model="fast")
-    awake_status_agent = ModelWrapper(sys_prompt=f"You are determining whether, in the most recent message, the user that is talking to their AI assistant wants to make the AI go to sleep or in any way stop the conversation. If you determine the user desires to end the session with the AI, named {agent_name.title()}, respond with 'True'. Otherwise respond with 'False'. Think as much as you want, but your final response (True or False) should be on a new line. You have access to the most recent user-agent interactions to help you.", memory=[start_message], model="fast")
-    invoking_agent_memory_length = 6
-    awake_agent_memory_length = 6
+    print(f"User is {"NOT " if not is_invoked else ''}adressing the agent")
+    print(agent_name.title() + (" is awake" if is_awake else " is sleeping"))
 
-    running = True
-    is_awake = True
-    last_response = ""
+    # Main code - runs through tasks and generates new model response
+    if (agent_name in user_prompt.lower() or is_invoked) and user_prompt != "":
+        # Loops through all the completed tasks and adds them to the agent's memory
+        for i in range(len(completed_tasks)):
+            task, seen = completed_tasks[i]
+            main_agent.add_memory("system", f"User question asking '{task}' has been completed and stored. Please alert the user.")
 
-    while running:
-        is_invoked = False
+            completed_tasks[i] = (task, True)
 
-        # Gets user input through voice or text
-        if use_voice_input:
-            user_prompt = listen_with_specific_microphone(mic_index)
+        # Removes all tasks that have been seen by the agent
+        completed_tasks[:] = [(task, False) for task, seen in completed_tasks if not seen]
 
-            # Stops the speech playback if the user has spoken
-            if user_prompt != "":
-                stop_speech_event.set()
-        else:
-            user_prompt = input("User: ")
+        # Informs the user of the response status and generates a new response
+        print(agent_name.title() + " is pondering...")
+        agent_response = main_agent.call_model(user_prompt)
+        tool_calls = agent_response.tool_calls
 
-            # Stops the speech playback if the user has typed something
-            stop_speech_event.set()
+        while len(tool_calls) > 0:
+            tool_messages = []
+            for tool_call in tool_calls:
+                selected_tool = {tool.name: tool for tool in all_tools}[tool_call["name"].lower()]
+                tool_msg = selected_tool.invoke(tool_call)
+                tool_messages.append(tool_msg)
 
-        # Checks if the user would like to end the conversation, but allows the model a chance to respond
-        if user_prompt.lower().strip() == break_word:
-            running = False
-        
-        if is_awake:
-            is_invoked, is_awake = call_listening_agents(user_prompt, last_response, invoking_agent, awake_status_agent, agent_name, invoking_agent_memory_length, awake_agent_memory_length)
-
-            # Alerts the main agent that is is asleep to respond accordingly, if necessary
-            if not is_awake:
-                main_agent.add_memory("system", "You are now entering sleep mode. Please respond with a small amount of technical jargon that a robot would use when going to sleep, but be concise, around 3-5 words.")
-                is_invoked = True
-
-        print(f"User is {"NOT " if not is_invoked else ''}adressing the agent")
-        print(agent_name.title() + (" is awake" if is_awake else " is sleeping"))
-    
-        # Main code - runs through tasks and generates new model response
-        if (agent_name in user_prompt.lower() or is_invoked) and user_prompt != "":
-            # Loops through all the completed tasks and adds them to the agent's memory
-            for i in range(len(completed_tasks)):
-                task, seen = completed_tasks[i]
-                main_agent.add_memory("system", f"User question asking '{task}' has been completed and stored. Please alert the user.")
-
-                completed_tasks[i] = (task, True)
-
-            # Removes all tasks that have been seen by the agent
-            completed_tasks[:] = [(task, False) for task, seen in completed_tasks if not seen]
-
-            # Informs the user of the response status and generates a new response
-            print(agent_name.title() + " is pondering...")
-            agent_response = main_agent.call_model(user_prompt)
+            main_agent.add_memories(tool_messages)
+            agent_response = main_agent.call_model()
             tool_calls = agent_response.tool_calls
 
-            while len(tool_calls) > 0:
-                tool_messages = []
-                for tool_call in tool_calls:
-                    selected_tool = {tool.name: tool for tool in all_tools}[tool_call["name"].lower()]
-                    tool_msg = selected_tool.invoke(tool_call)
-                    tool_messages.append(tool_msg)
+        response_content = agent_response.content
 
-                main_agent.add_memories(tool_messages)
-                agent_response = main_agent.call_model()
-                tool_calls = agent_response.tool_calls
+        # If the response contains the reason() method, it will start a new thread to process the question
+        if "{reason()}" in response_content:
+            # Alerts the user and formats the response
+            print(f"{agent_name.upper()} INITIATED REASON MODE")
+            response_content = response_content.replace("{reason()}", "")
+            
+            # Creates a new thread to respond to complex requests
+            threading.Thread(target=think, daemon=True, args=(main_agent.format_memory_simple(), completed_tasks)).start()
 
-            response_content = agent_response.content
+            # Updates the models memory to give it information on the current status of the method
+            main_agent.add_memory("system", "User question is currently being processed using the reason() method. You will be alerted once it is completed.")
 
-            # If the response contains the reason() method, it will start a new thread to process the question
-            if "{reason()}" in response_content:
-                # Alerts the user and formats the response
-                print(f"{agent_name.upper()} INITIATED REASON MODE")
-                response_content = response_content.replace("{reason()}", "")
-                
-                # Creates a new thread to respond to complex requests
-                threading.Thread(target=think, daemon=True, args=(main_agent.format_memory_simple(), completed_tasks)).start()
+        # Prints out the agent's response, without its thinking
+        response_content = response_content.split('</think>')[-1].strip()
+        print(f"{agent_name.title()}: {response_content}")
 
-                # Updates the models memory to give it information on the current status of the method
-                main_agent.add_memory("system", "User question is currently being processed using the reason() method. You will be alerted once it is completed.")
+        # Wakes up the agent if the user directly adressed it - is_invoked can only be True if the agent in awake
+        if not is_invoked:
+            is_awake = True
 
-            # Prints out the agent's response, without its thinking
-            response_content = response_content.split('</think>')[-1].strip()
-            print(f"{agent_name.title()}: {response_content}")
-
-            # If voice output is selected, it will clear the speech event and speak the response
-            if use_voice_output:
-                stop_speech_event.clear()
-                threading.Thread(target=speak, daemon=True, args=(response_content,)).start()
-
-            # Wakes up the agent if the user directly adressed it - is_invoked can only be True if the agent in awake
-            if not is_invoked:
-                is_awake = True
-
+        if instance_id:
             # Loads in the previous chat histories, including the current one if it exists
             with open(chat_log_file_path, 'r') as f:
                 all_logs = json.load(f)
@@ -387,8 +356,65 @@ def main():
             with open(chat_log_file_path, 'w') as f:
                 json.dump(all_logs, f, indent=4)
 
-            last_response = response_content
+        last_response = response_content
+        is_invoked = True
+
+    return is_invoked, last_response, is_awake
+
+# Main interaction loop
+def main():
+    # Creates an ID for this specific conversation with the agent, to be used for chat history storage and other identification
+    instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
+
+    # Allows the user to decide on the input and output methods of the agent (voice or text)
+    use_voice_input = input("Do you want to use voice input? (y/n): ").strip().lower() == "y"
+    use_voice_output = input("Do you want to use voice output? (y/n): ").strip().lower() == "y"
+
+    # Lists the available microphones if voice input is selected
+    if use_voice_input:
+        print("Available microphones:")
+        list_microphones()
+        mic_index = int(input("Enter the microphone index you want to use: "))
+
+    running = True
+    is_awake = True
+    last_response = ""
+
+    while running:
+        # Gets user input through voice or text
+        if use_voice_input:
+            user_prompt = listen_with_specific_microphone(mic_index)
+        else:
+            user_prompt = input("User: ")
+
+        if user_prompt:
+            # Checks if the user would like to end the conversation, but allows the model a chance to respond
+            if user_prompt.lower().strip() == break_word:
+                running = False
+
+            invoked, last_response, is_awake = talk_to_agent(user_prompt, last_response, is_awake, instance_id)
+
+            if use_voice_output and invoked and last_response:
+                stop_speech_event.clear()
+                threading.Thread(target=speak, daemon=True, args=(last_response,)).start()
+
+
+class ChatBackend(QObject):
+    responseReady = Signal(str)
+
+    @Slot(str)
+    def process_input(self, text):
+        reply = talk_to_agent(text, "", True)[1]
+        self.responseReady.emit(reply)
+        
 
 
 if __name__ == "__main__":
-    main()
+    app = QApplication(sys.argv)
+    window = ui()
+    backend = ChatBackend()
+
+    window.user_asked.connect(backend.process_input)
+    backend.responseReady.connect(window.textOutputer)
+    window.show()
+    sys.exit(app.exec())
