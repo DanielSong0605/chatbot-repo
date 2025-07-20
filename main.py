@@ -411,7 +411,7 @@ class ChatBackend(QObject):
     @Slot(str, str, bool, str)
     def process_input(self, user_prompt, last_response, is_awake, instance_id):
         self.thread = QThread()
-        self.worker = AgentWorker(user_prompt, last_response, is_awake, instance_id)
+        self.worker = ChatResponseWorker(user_prompt, last_response, is_awake, instance_id)
         self.worker.moveToThread(self.thread)
 
         self.thread.started.connect(self.worker.generate_model_response)
@@ -423,7 +423,7 @@ class ChatBackend(QObject):
         self.thread.start()
 
 
-class AgentWorker(QObject):
+class ChatResponseWorker(QObject):
     finished = Signal(str, bool)
 
     def __init__(self, user_prompt, last_response="", is_awake=True, instance_id=None):
@@ -435,7 +435,6 @@ class AgentWorker(QObject):
 
     @Slot()
     def generate_model_response(self):
-        time.sleep(5)
         is_invoked, agent_response, is_awake = talk_to_agent(self.user_prompt, self.last_response, self.is_awake, self.instance_id)
 
         if not is_awake and not agent_response:
