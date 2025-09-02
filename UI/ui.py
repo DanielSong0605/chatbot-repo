@@ -1,6 +1,8 @@
 # This Python file uses the following encoding: utf-8
 import sys
-from PySide6.QtCore import QTimer, Signal, Slot
+import os
+from PySide6.QtGui import QPixmap, QPainter, QColor, QBrush, QKeyEvent
+from PySide6.QtCore import QTimer, Signal, Slot, Qt, QEvent
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -38,10 +40,15 @@ class ui(QWidget):
     user_asked = Signal(str, str, bool, str)
 
     # Sets up the UI
-    def __init__(self):
-        super().__init__()
+    def __init__(self, inputList, outputList, parent=None, on_enter=None):
+        super().__init__(parent)
+
         self.ui = Ui_ui()
         self.ui.setupUi(self)
+        self.ui.input.installEventFilter(self)
+        self.inputList = inputList
+        self.outputList = outputList
+        self.on_enter = on_enter
 
         # Initializes variables
         self.isMuted = False
@@ -53,31 +60,90 @@ class ui(QWidget):
         self.agent_is_awake = True
         self.agent_in_use = False
         self.instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
+        self.sleep = True
+        self.BEBoxOutput = ""
+        self.inputDevice = ""
+        self.outputDevice = ""
 
         # Connect signals to functions
-        self.ui.mute.toggled.connect(self.toggle_mute)
-        self.ui.deafen.toggled.connect(self.toggle_deafen)
+        self.ui.mute.clicked.connect(self.toggle_mute)
+        self.ui.deafen.clicked.connect(self.toggle_deafen)
         self.ui.sleepMode.clicked.connect(self.sleepModel)
         self.ui.enterButton.clicked.connect(self.getTextInput)
 
         # Connects to update_sleep_button to check and update the text to sleeping/awake every 200ms
         self.timer = QTimer()
-        self.timer.timeout.connect(self.update_sleep_button_text)
-        self.timer.start(200)
-        
-    def set_voice_worker(self, worker, thread):
-        self.voice_worker = worker
-        self.voice_thread = thread
+        self.timer.timeout.connect(lambda: self.update_buttons(self.BEBoxOutput))
+        self.timer.start(30)
 
-    # Toggles mute status
-    def toggle_mute(self, checked):
-        self.isMuted = checked
-        self.voice_worker.set_muted(self.isMuted)
+    #for the ai circle
 
-        if checked:
-            self.ui.mute.setText("Unmute")
+    def set_state(self, state):
+        self.state = state
+        self.update()
+
+    def update_volume(self, volume):
+        self.volume = min(max(volume, 0.0), 100.0)
+
+    def animate(self):
+        # Animate outer pulse if talking
+        if self.state == "talking":
+            self.pulse_radius = 30 + (self.volume / 3)  # e.g. 30–60px range
         else:
-            self.ui.mute.setText("Mute")
+            self.pulse_radius = 0
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+
+        # Sizes
+        w = self.width()
+        h = self.height()
+        center = self.rect().center()
+        base_radius = min(w, h) / 6
+        bg_radius = base_radius * 2
+
+        # Draw background circle (light gray)
+        painter.setBrush(QColor("#E0E0E0"))
+        painter.setPen(Qt.NoPen)
+        painter.drawEllipse(center, bg_radius, bg_radius)
+
+        # Draw pulsating red circle (only when talking)
+        if self.state == "talking":
+            painter.setBrush(QColor(255, 0, 0, 80))  # Transparent red
+            painter.drawEllipse(center, self.pulse_radius, self.pulse_radius)
+
+        # Draw central circle based on state
+        color_map = {
+            "sleeping": "#2E2E2E",  # Dark gray
+            "listening": "#0080FF",  # Blue
+            "talking": "#FF0000"    # Red
+        }
+
+
+
+        painter.setBrush(QColor(color_map.get(self.state, "#2E2E2E")))
+        painter.drawEllipse(center, base_radius, base_radius)
+
+
+    # functions here
+
+    def eventFilter(self, obj, event):
+        if obj == self.ui.input and event.type() == QEvent.KeyPress:
+            if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                if event.modifiers() != Qt.ShiftModifier:
+                    self.getTextInput()  # directly call the function you want
+                    return True  # suppress default enter/newline
+        return super().eventFilter(obj, event)
+
+    # for toggling mute
+    def toggle_mute(self, clicked):
+
+        if self.isMuted:
+            self.isMuted = False
+        else:
+            self.isMuted = True
         return self.isMuted
 
     # Toggles deafen status
@@ -86,7 +152,7 @@ class ui(QWidget):
         if checked:
             self.ui.deafen.setText("Undeafen")
         else:
-            self.ui.deafen.setText("Deafen")
+            self.isDeafened = True
         return self.isDeafened
 
     def getTextInput(self):
@@ -120,20 +186,74 @@ class ui(QWidget):
             self.ui.input.setText(self.ui.input.toPlainText() + text)
 
     def sleepModel(self, clicked):
-        self.agent_is_awake = not self.agent_is_awake
-        return self.agent_is_awake
+        if  self.sleep == False:
+            self.sleep = True
+            self.set_state("sleeping")
+            return self.sleep
 
-    # Constantly checks if agent is asleep and updates the text on the sleep button
-    def update_sleep_button_text(self):
-        if self.agent_is_awake:
-            self.ui.sleepMode.setText("Sleep")
         else:
+            self.sleep = False
+            self.set_state("listening")
+            return self.sleep
+
+
+        # is a clicky button that toggles sleep mode
+
+    def backEndBox(self, checked):
+        if checked:
+            self.ui.backendBox.show()
+        else:
+            self.ui.backendBox.hide()
+
+
+    def set_input_device(self, device_name):
+        self.intputDevice = device_name
+        print(f"Selected input device: {device_name}")
+        return self.intputDevice
+
+    def set_output_device(self, device_name):
+        self.outputDevice = device_name
+        print(f"Selected output device: {device_name}")
+        return self.outputDevice
+
+
+    #constantly checks and updates stuff on the sleep button
+    def update_buttons(self, BEBoxOutput):
+        self.ui.backendBox.setText(BEBoxOutput)
+
+        if self.sleep:
             self.ui.sleepMode.setText("Wake")
 
 
+        else:
+            self.ui.sleepMode.setText("Sleep")
+
+            
+
+        if self.isMuted:
+            self.ui.mute.setText("Unmute")
+
+        else:
+            self.ui.mute.setText("Mute")
+
+        
+
+        if self.isDeafened:
+            self.ui.deafen.setText("Undeafen")
+        else:
+            self.ui.deafen.setText("Deafen")
+    
+
+
+
+    
+#lowkey so like the variables are here we just have to integrate it into main 
+# then we can like write code to stop the listing or muting mic and deafening the sound and shii
+#type shiii gurticus
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    widget = ui()
+    widget = ui(["hi", "bye"], ["1", "2"])
     widget.show()
     sys.exit(app.exec())
 
