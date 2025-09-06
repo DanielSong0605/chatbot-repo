@@ -51,8 +51,8 @@ class ui(QWidget):
         self.on_enter = on_enter
 
         # Initializes variables
-        self.isMuted = False
-        self.isDeafened = False
+        self.isMuted = True
+        self.isDeafened = True
         self.textInput = ""
         self.output = ""
 
@@ -69,15 +69,19 @@ class ui(QWidget):
         self.ui.mute.clicked.connect(self.toggle_mute)
         self.ui.deafen.clicked.connect(self.toggle_deafen)
         self.ui.sleepMode.clicked.connect(self.sleepModel)
-        self.ui.enterButton.clicked.connect(self.getTextInput)
 
         # Connects to update_sleep_button to check and update the text to sleeping/awake every 200ms
         self.timer = QTimer()
         self.timer.timeout.connect(lambda: self.update_buttons(self.BEBoxOutput))
         self.timer.start(30)
 
-    #for the ai circle
+        self.set_state("sleeping")
 
+    def set_voice_worker(self, worker, thread):
+        self.voice_worker = worker
+        self.voice_thread = thread
+
+    # For the ai circle
     def set_state(self, state):
         self.state = state
         self.update()
@@ -139,20 +143,16 @@ class ui(QWidget):
 
     # for toggling mute
     def toggle_mute(self, clicked):
-
-        if self.isMuted:
-            self.isMuted = False
-        else:
-            self.isMuted = True
+        self.isMuted = not self.isMuted
+        self.voice_worker.set_muted(self.isMuted)
+        self.update_buttons()
         return self.isMuted
 
     # Toggles deafen status
     def toggle_deafen(self, checked):
-        self.isDeafened = checked
-        if checked:
-            self.ui.deafen.setText("Undeafen")
-        else:
-            self.isDeafened = True
+        self.isDeafened = not self.isDeafened
+        self.voice_worker.set_deafened(self.isDeafened)
+        self.update_buttons()
         return self.isDeafened
 
     def getTextInput(self):
@@ -172,14 +172,18 @@ class ui(QWidget):
         print(textInput)
 
     @Slot(str)
-    def receive_model_response(self, response, is_awake):
+    def receive_model_response(self, response, is_invoked, is_awake):
         self.agent_in_use = False
 
-        self.agent_is_awake = is_awake
+        if is_invoked:
+            self.agent_is_awake = is_awake
 
-        if response:
-            self.agent_last_response = response
-            self.display_response(response)
+            if response:
+                self.agent_last_response = response
+                self.display_response(response)
+
+                if not self.isDeafened:
+                    self.voice_worker.speak_output(response)
 
     def handle_transcription(self, text):
         if not self.isMuted:
@@ -218,8 +222,9 @@ class ui(QWidget):
 
 
     #constantly checks and updates stuff on the sleep button
-    def update_buttons(self, BEBoxOutput):
-        self.ui.backendBox.setText(BEBoxOutput)
+    def update_buttons(self, BEBoxOutput=None):
+        if BEBoxOutput is not None:
+            self.ui.backendBox.setText(BEBoxOutput)
 
         if self.sleep:
             self.ui.sleepMode.setText("Wake")

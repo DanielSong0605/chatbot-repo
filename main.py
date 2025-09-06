@@ -406,7 +406,7 @@ def main():
 
 
 class ChatBackend(QObject):
-    response_ready = Signal(str, bool)
+    response_ready = Signal(str, bool, bool)
 
     @Slot(str, str, bool, str)
     def process_input(self, user_prompt, last_response, is_awake, instance_id):
@@ -424,7 +424,7 @@ class ChatBackend(QObject):
 
 
 class ChatResponseWorker(QObject):
-    finished = Signal(str, bool)
+    finished = Signal(str, bool, bool)
 
     def __init__(self, user_prompt, last_response="", is_awake=True, instance_id=None):
         super().__init__()
@@ -440,10 +440,10 @@ class ChatResponseWorker(QObject):
         if not is_awake and not agent_response:
             agent_response = None
 
-        self.finished.emit(agent_response, is_awake)
+        self.finished.emit(agent_response, is_invoked, is_awake)
 
 
-class VoiceInputWorker(QObject):
+class VoiceWorker(QObject):
     transcriptionReady = Signal(str)
 
     def __init__(self, mic_index):
@@ -452,30 +452,49 @@ class VoiceInputWorker(QObject):
         self.mic_index = mic_index
         self._running = True
         self._is_muted = True
+        self._is_deafened = True
 
     @Slot()
     def get_voice_input(self):
         while self._running:
             if not self._is_muted:
                 output = listen_with_specific_microphone(self.mic_index)
+                print("User said:", output)
                 self.transcriptionReady.emit(output)
             time.sleep(0.1)
+
+    @Slot()
+    def speak_output(self, output_text):
+        if self._running and not self._is_deafened:
+            stop_speech_event.set()
+            stop_speech_event.clear()
+            voice_thread = threading.Thread(target=speak, daemon=True, args=(output_text,)).start()
+            while voice_thread and voice_thread.is_alive():
+                pygame.time.wait(100)
+                if self._is_deafened:
+                    stop_speech_event.set()
 
     @Slot(bool)
     def set_muted(self, muted):
         self._is_muted = muted
+
+    @Slot(bool)
+    def set_deafened(self, deafened):
+        self._is_deafened = deafened
 
     def stop(self):
         self._running = False
 
 
 if __name__ == "__main__":
+    list_microphones()
+
     app = QApplication(sys.argv)
-    window = ui()
+    window = ui(sr.Microphone.list_microphone_names(), [])
     backend = ChatBackend()
 
     voice_thread = QThread()
-    voice_worker = VoiceInputWorker(1)
+    voice_worker = VoiceWorker(1)
     voice_worker.moveToThread(voice_thread)
 
     window.user_asked.connect(backend.process_input)
