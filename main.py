@@ -445,6 +445,7 @@ class ChatResponseWorker(QObject):
 
 class VoiceWorker(QObject):
     transcriptionReady = Signal(str)
+    finishedSpeaking = Signal()
 
     def __init__(self, mic_index):
         super().__init__()
@@ -453,6 +454,7 @@ class VoiceWorker(QObject):
         self._running = True
         self._is_muted = True
         self._is_deafened = True
+        self.voice_thread = None
 
     @Slot()
     def get_voice_input(self):
@@ -461,18 +463,14 @@ class VoiceWorker(QObject):
                 output = listen_with_specific_microphone(self.mic_index)
                 print("User said:", output)
                 self.transcriptionReady.emit(output)
-            time.sleep(0.1)
 
     @Slot()
     def speak_output(self, output_text):
         if self._running and not self._is_deafened:
             stop_speech_event.set()
             stop_speech_event.clear()
-            voice_thread = threading.Thread(target=speak, daemon=True, args=(output_text,)).start()
-            while voice_thread and voice_thread.is_alive():
-                pygame.time.wait(100)
-                if self._is_deafened:
-                    stop_speech_event.set()
+            self.voice_thread = threading.Thread(target=speak, daemon=True, args=(output_text,))
+            self.voice_thread.start()
 
     @Slot(bool)
     def set_muted(self, muted):

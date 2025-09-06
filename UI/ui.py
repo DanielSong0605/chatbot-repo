@@ -1,6 +1,8 @@
 # This Python file uses the following encoding: utf-8
 import sys
 import os
+import math
+import time
 from PySide6.QtGui import QPixmap, QPainter, QColor, QBrush, QKeyEvent
 from PySide6.QtCore import QTimer, Signal, Slot, Qt, QEvent
 from PySide6.QtWidgets import (
@@ -65,6 +67,12 @@ class ui(QWidget):
         self.inputDevice = ""
         self.outputDevice = ""
 
+        self.default_radius = 80
+        self.circle_radius = self.default_radius
+        self.radius_frequency = 50
+        self.max_radius = 150
+        self.min_radius = 7
+
         # Connect signals to functions
         self.ui.mute.clicked.connect(self.toggle_mute)
         self.ui.deafen.clicked.connect(self.toggle_deafen)
@@ -74,6 +82,11 @@ class ui(QWidget):
         self.timer = QTimer()
         self.timer.timeout.connect(lambda: self.update_buttons(self.BEBoxOutput))
         self.timer.start(30)
+
+        # Creates a timer to change the circles radius while the agent is talking
+        self.radiusTimer = QTimer()
+        self.timer.timeout.connect(self.update_radius)
+        self.timer.start(10)
 
         self.set_state("sleeping")
 
@@ -89,13 +102,19 @@ class ui(QWidget):
     def update_volume(self, volume):
         self.volume = min(max(volume, 0.0), 100.0)
 
-    def animate(self):
-        # Animate outer pulse if talking
+    def update_radius(self):
+        voice_thread = self.voice_worker.voice_thread
+        if not voice_thread or not voice_thread.is_alive():
+            if self.state == "talking":
+                print("CHANGED")
+                self.set_state("listening")
+
         if self.state == "talking":
-            self.pulse_radius = 30 + (self.volume / 3)  # e.g. 30–60px range
+            # print(self.default_radius * (math.sin(time.time()) + 1) / 2)
+            self.circle_radius = ((math.sin(time.time() * self.radius_frequency) + 1) * (self.max_radius - self.min_radius) / 2) + self.min_radius
+            self.update()
         else:
-            self.pulse_radius = 0
-        self.update()
+            self.circle_radius = self.default_radius
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -114,9 +133,9 @@ class ui(QWidget):
         painter.drawEllipse(center, bg_radius, bg_radius)
 
         # Draw pulsating red circle (only when talking)
-        if self.state == "talking":
-            painter.setBrush(QColor(255, 0, 0, 80))  # Transparent red
-            painter.drawEllipse(center, self.pulse_radius, self.pulse_radius)
+        # if self.state == "talking":
+        #     painter.setBrush(QColor(255, 0, 0, 80))  # Transparent red
+        #     painter.drawEllipse(center, self.circle_radius, self.circle_radius)
 
         # Draw central circle based on state
         color_map = {
@@ -125,11 +144,8 @@ class ui(QWidget):
             "talking": "#FF0000"    # Red
         }
 
-
-
         painter.setBrush(QColor(color_map.get(self.state, "#2E2E2E")))
-        painter.drawEllipse(center, base_radius, base_radius)
-
+        painter.drawEllipse(center, int(self.circle_radius), int(self.circle_radius))
 
     # functions here
 
@@ -184,6 +200,7 @@ class ui(QWidget):
 
                 if not self.isDeafened:
                     self.voice_worker.speak_output(response)
+                    self.set_state("talking")
 
     def handle_transcription(self, text):
         if not self.isMuted:
