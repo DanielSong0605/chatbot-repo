@@ -69,7 +69,7 @@ class ui(QWidget):
 
         self.default_radius = 80
         self.circle_radius = self.default_radius
-        self.radius_frequency = 50
+        self.radius_frequency = 5
         self.max_radius = 150
         self.min_radius = 7
 
@@ -77,6 +77,9 @@ class ui(QWidget):
         self.ui.mute.clicked.connect(self.toggle_mute)
         self.ui.deafen.clicked.connect(self.toggle_deafen)
         self.ui.sleepMode.clicked.connect(self.sleepModel)
+        self.ui.audioInputs.currentIndexChanged.connect(self.on_audio_input_changed)
+        self.ui.audioInputs.clear()
+        self.ui.audioInputs.addItems(["None"] + inputList)
 
         # Connects to update_sleep_button to check and update the text to sleeping/awake every 200ms
         self.timer = QTimer()
@@ -93,6 +96,17 @@ class ui(QWidget):
     def set_voice_worker(self, worker, thread):
         self.voice_worker = worker
         self.voice_thread = thread
+        self.voice_worker.mic_index = -1
+    
+    def on_audio_input_changed(self, index):
+        self.inputDevice = index - 1
+        self.update_mic_index()
+
+    def update_mic_index(self):
+        try:
+            self.voice_worker.mic_index = self.inputDevice
+        except AttributeError:
+            pass
 
     # For the ai circle
     def set_state(self, state):

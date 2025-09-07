@@ -93,7 +93,13 @@ def listen_with_specific_microphone(mic_index):
     with sr.Microphone(device_index=mic_index) as source:
         print("Listening for command...")
         recognizer.adjust_for_ambient_noise(source, duration=1)
-        audio = recognizer.listen(source)
+
+        try:
+            audio = recognizer.listen(source, timeout=5, phrase_time_limit=10)
+        except sr.WaitTimeoutError:
+            print("No speech detected within timeout window")
+            return ""
+        
     try:
         command = recognizer.recognize_google(audio)
         print(f"User said: {command}")
@@ -459,7 +465,8 @@ class VoiceWorker(QObject):
     @Slot()
     def get_voice_input(self):
         while self._running:
-            if not self._is_muted:
+            if not self._is_muted and self.mic_index >= 0:
+                print(self.mic_index)
                 output = listen_with_specific_microphone(self.mic_index)
                 print("User said:", output)
                 self.transcriptionReady.emit(output)
@@ -488,6 +495,8 @@ if __name__ == "__main__":
     list_microphones()
 
     app = QApplication(sys.argv)
+    # print(sr.Microphone.list_microphone_names())
+    # print(type(sr.Microphone.list_microphone_names()))
     window = ui(sr.Microphone.list_microphone_names(), [])
     backend = ChatBackend()
 
