@@ -80,7 +80,7 @@ def speak(text):
     channel.stop()
 
 # Lists all available microphones
-def list_microphones():
+def get_audio_inputs():
     mic_list = sr.Microphone.list_microphone_names()
 
     for index, mic_name in enumerate(mic_list):
@@ -382,7 +382,7 @@ def main():
     # Lists the available microphones if voice input is selected
     if use_voice_input:
         print("Available microphones:")
-        list_microphones()
+        get_audio_inputs()
         mic_index = int(input("Enter the microphone index you want to use: "))
 
     running = True
@@ -492,7 +492,7 @@ class VoiceWorker(QObject):
 
 
 if __name__ == "__main__":
-    list_microphones()
+    get_audio_inputs()
 
     app = QApplication(sys.argv)
     # print(sr.Microphone.list_microphone_names())
