@@ -98,11 +98,12 @@ class Ui_ui(object):
 "border: 1px solid #C0C0C0;  /* Silver border */\n"
 "border-radius: 6px;\n"
 "padding: 5px;")
-        self.backendBox = QLabel(ui)
+        self.backendBox = QTextEdit(ui)
         self.backendBox.setObjectName(u"backendBox")
         self.backendBox.setGeometry(QRect(1280, 59, 630, 1011))
         self.backendBox.setMinimumSize(QSize(0, 6))
-        self.backendBox.setAutoFillBackground(False)
+        self.backendBox.setReadOnly(True)
+        self.backendBox.setLineWrapMode(QTextEdit.WidgetWidth)
         self.backendBox.setStyleSheet(u"background: qlineargradient(x1:0, y1:0, x2:0, y2:1,\n"
 "    stop:0 #252526,\n"
 "    stop:1 #1e1e1e);\n"
@@ -111,7 +112,6 @@ class Ui_ui(object):
 "padding: 6px;\n"
 "\n"
 "")
-        self.backendBox.setAlignment(Qt.AlignmentFlag.AlignLeading|Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignTop)
         self.showBEBox = QCheckBox(ui)
         self.showBEBox.setObjectName(u"showBEBox")
         self.showBEBox.setGeometry(QRect(1280, 10, 461, 41))

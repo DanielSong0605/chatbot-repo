@@ -3,6 +3,7 @@ import sys
 import os
 import math
 import time
+import json
 from PySide6.QtGui import QPixmap, QPainter, QColor, QBrush, QKeyEvent
 from PySide6.QtCore import QTimer, Signal, Slot, Qt, QEvent
 from PySide6.QtWidgets import (
@@ -37,6 +38,8 @@ from .ui_form import Ui_ui
 import random
 from datetime import datetime
 
+chat_log_file_path = ".\chat_log.json"
+
 
 class ui(QWidget):
     user_asked = Signal(str, str, bool, str)
@@ -63,7 +66,7 @@ class ui(QWidget):
         self.agent_in_use = False
         self.instance_id = datetime.now().strftime("%d-%m-%y %H:%M:%S") + " - " + str(random.randint(1000, 9999))
         self.sleep = True
-        self.BEBoxOutput = ""
+        self.backend_text = ""
         self.inputDevice = ""
         self.outputDevice = ""
 
@@ -83,8 +86,8 @@ class ui(QWidget):
 
         # Connects to update_sleep_button to check and update the text to sleeping/awake every 200ms
         self.timer = QTimer()
-        self.timer.timeout.connect(lambda: self.update_buttons(self.BEBoxOutput))
-        self.timer.start(30)
+        self.timer.timeout.connect(self.update_ui_elements)
+        self.timer.start(100)
 
         # Creates a timer to change the circles radius while the agent is talking
         self.radiusTimer = QTimer()
@@ -175,15 +178,25 @@ class ui(QWidget):
     def toggle_mute(self, clicked):
         self.isMuted = not self.isMuted
         self.voice_worker.set_muted(self.isMuted)
-        self.update_buttons()
+        self.update_ui_elements()
         return self.isMuted
 
     # Toggles deafen status
     def toggle_deafen(self, checked):
         self.isDeafened = not self.isDeafened
         self.voice_worker.set_deafened(self.isDeafened)
-        self.update_buttons()
+        self.update_ui_elements()
         return self.isDeafened
+    
+    def update_backend_text(self):
+        if os.path.exists(chat_log_file_path):
+            with open(chat_log_file_path, 'r') as f:
+                all_logs = json.load(f)
+
+            self.backend_text = str(all_logs[self.instance_id])
+            self.update_ui_elements()
+
+        self.update_ui_elements()
 
     def getTextInput(self):
         # Appends whatever is in the input box to ui's textInput
@@ -199,6 +212,7 @@ class ui(QWidget):
 
     def display_response(self, textInput):
         self.ui.output.setText(textInput)
+        self.update_backend_text()
         print(textInput)
 
     @Slot(str)
@@ -231,16 +245,6 @@ class ui(QWidget):
             self.set_state("listening")
             return self.sleep
 
-
-        # is a clicky button that toggles sleep mode
-
-    def backEndBox(self, checked):
-        if checked:
-            self.ui.backendBox.show()
-        else:
-            self.ui.backendBox.hide()
-
-
     def set_input_device(self, device_name):
         self.intputDevice = device_name
         print(f"Selected input device: {device_name}")
@@ -253,9 +257,11 @@ class ui(QWidget):
 
 
     #constantly checks and updates stuff on the sleep button
-    def update_buttons(self, BEBoxOutput=None):
-        if BEBoxOutput is not None:
-            self.ui.backendBox.setText(BEBoxOutput)
+    def update_ui_elements(self):
+        if self.ui.showBEBox.isChecked() and self.ui.backendBox.toPlainText() != self.backend_text:
+            self.ui.backendBox.setPlainText(self.backend_text)
+        elif not self.ui.showBEBox.isChecked():
+            self.ui.backendBox.setPlainText("")
 
         if self.sleep:
             self.ui.sleepMode.setText("Wake")
